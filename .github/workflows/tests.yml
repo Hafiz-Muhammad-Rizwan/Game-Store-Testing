@@ -20,6 +20,23 @@ jobs:
     # Keep this pinned to a supported LTS runner so browser installation remains reproducible.
     runs-on: ubuntu-24.04
     timeout-minutes: 25
+    env:
+      DB_HOST: ${{ secrets.DB_HOST }}
+      DB_PORT: ${{ secrets.DB_PORT || '3306' }}
+      DB_USER: ${{ secrets.DB_USER }}
+      DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+      DB_NAME: ${{ secrets.DB_NAME }}
+      DB_SSL: ${{ secrets.DB_SSL || 'false' }}
+      TEST_DATA_SOURCE: ${{ secrets.TEST_DATA_SOURCE || 'json' }}
+      TEST_DATA_JSON: ${{ secrets.TEST_DATA_JSON || './test-data/store-search.json' }}
+      TEST_DATA_EXCEL: ${{ secrets.TEST_DATA_EXCEL }}
+      TEST_DATA_SHEET: ${{ secrets.TEST_DATA_SHEET || 'SearchCases' }}
+      TEST_DATA_QUERY: ${{ secrets.TEST_DATA_QUERY }}
+      TEST_DATA_REDIS_KEY: ${{ secrets.TEST_DATA_REDIS_KEY }}
+      REDIS_URL: ${{ secrets.REDIS_URL }}
+      JWT_SECRET: ${{ secrets.JWT_SECRET }}
+      Mail_User: ${{ secrets.MAIL_USER }}
+      Mail_Password: ${{ secrets.MAIL_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -59,6 +76,15 @@ jobs:
       - name: Run full suite
         if: steps.scope.outputs.suites == 'all'
         run: npx playwright test --project=chromium && npx bddgen --config playwright-bdd.config.js && npx playwright test --config playwright-bdd.config.js --project=chromium
+      - name: Generate Allure HTML report
+        if: always()
+        shell: bash
+        run: |
+          if [[ -d allure-results ]] && find allure-results -type f -print -quit | grep -q .; then
+            npm run test:report:generate
+          else
+            echo "No Allure test results were produced."
+          fi
       - name: Upload Playwright and Allure results
         if: always()
         uses: actions/upload-artifact@v4
@@ -68,6 +94,7 @@ jobs:
             playwright-report/
             test-results/
             allure-results/
+            allure-report/
           if-no-files-found: ignore
           retention-days: 14
 

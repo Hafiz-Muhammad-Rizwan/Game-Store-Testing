@@ -19,9 +19,11 @@ if (!githubPages) {
     ['/UpdateProduct.html', '/admin/products/edit'], ['/AdminUserInformation.html', '/admin/users'],
     ['/UpdateUser.html', '/admin/users/edit'], ['/AdminPurchaseHistory.html', '/admin/purchases'],
   ].map(([source, destination]) => ({ source, destination, permanent: true }));
-  config.rewrites = async () => [
-    { source: '/api/:path*', destination: `${process.env.API_PROXY_TARGET || 'http://127.0.0.1:4000'}/:path*` },
-  ];
+  if (process.env.PLAYWRIGHT_TEST !== 'true') {
+    config.rewrites = async () => [
+      { source: '/api/:path*', destination: `${process.env.API_PROXY_TARGET || 'http://127.0.0.1:4000'}/:path*` },
+    ];
+  }
 }
 
 module.exports = config;

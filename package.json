@@ -14,6 +14,9 @@
     "test:e2e": "playwright test",
     "test:e2e:headed": "playwright test --project=chromium --headed --workers=1",
     "test:bdd": "bddgen --config playwright-bdd.config.js && playwright test --config playwright-bdd.config.js",
+    "test:bdd:headed": "bddgen --config playwright-bdd.config.js && playwright test --config playwright-bdd.config.js --project=chromium --headed --workers=1",
+    "test:bdd:headed": "bddgen --config playwright-bdd.config.js && playwright test --config playwright-bdd.config.js --project=chromium --headed --workers=1",
+    "test:headed": "npm run test:e2e:headed && npm run test:bdd:headed",
     "test:report:generate": "allure generate allure-results --clean -o allure-report",
     "test:report": "allure generate allure-results --clean -o allure-report && allure open allure-report",
     "test:smoke": "playwright test --grep @smoke"

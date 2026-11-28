@@ -46,7 +46,7 @@ test.describe('store discovery @store', () => {
     await expect(cart.total).toHaveText('Total: $29.99');
   });
   test('opens a game details page', async ({ page }) => {
-    await page.goto('/');
+    await new StorePage(page).open();
     await page.getByRole('link', { name: 'Shadow Blade cover art' }).click();
     await expect(page.getByRole('heading', { name: 'Shadow Blade' })).toBeVisible();
     await page.getByTestId('details-add-to-cart').click();
@@ -75,7 +75,7 @@ test.describe('store discovery @store', () => {
     await expect(page.getByText('Your cart is empty')).toBeVisible();
   });
   test('validates the newsletter email and confirms subscription', async ({ page }) => {
-    await page.goto('/');
+    await new StorePage(page).open();
     await page.getByLabel('Email address').fill('player@example.com');
     await page.getByRole('button', { name: /join the list/i }).click();
     await expect(page.getByRole('status')).toContainText('You’re on the list');

@@ -1,10 +1,12 @@
--- Run this script against your local MySQL server to prepare the GameVault app.
-CREATE DATABASE IF NOT EXISTS Testing CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-USE Testing;
+-- Select the target database/schema in your MySQL client before running this file.
+-- Locally select Testing; on FreeSQL select the provisioned sql12841680 database.
+-- CREATE DATABASE and USE are intentionally omitted for hosted accounts without those privileges.
+-- This script also creates TestSearchCases for TEST_DATA_SOURCE=mysql.
 
 CREATE TABLE IF NOT EXISTS USERS (
   User_Id INT AUTO_INCREMENT PRIMARY KEY,
-  User_Email VARCHAR(255) NOT NULL UNIQUE,
+  -- 191 utf8mb4 characters fit the 767-byte InnoDB index limit on older MySQL.
+  User_Email VARCHAR(191) NOT NULL UNIQUE,
   User_Password VARCHAR(255) NOT NULL,
   User_Name VARCHAR(255) NOT NULL,
   User_Role VARCHAR(32) NOT NULL DEFAULT 'User'
@@ -36,9 +38,10 @@ CREATE TABLE IF NOT EXISTS Purchase_History (
 
 CREATE TABLE IF NOT EXISTS TestSearchCases (
   case_id INT AUTO_INCREMENT PRIMARY KEY,
-  search_term VARCHAR(100) NOT NULL,
-  expected_game VARCHAR(255) NOT NULL,
+  search_term VARCHAR(64) NOT NULL,
+  expected_game VARCHAR(127) NOT NULL,
   enabled BOOLEAN NOT NULL DEFAULT TRUE,
+  -- Combined indexed length is 191 utf8mb4 characters (764 bytes).
   UNIQUE KEY uq_search_case (search_term, expected_game)
 );
 
