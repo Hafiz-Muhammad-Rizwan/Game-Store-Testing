@@ -16,7 +16,9 @@ concurrency:
 
 jobs:
   ui-tests:
-    runs-on: ubuntu-latest
+    # Playwright 1.59 does not support the ubuntu-26.04 image behind ubuntu-latest.
+    # Keep this pinned to a supported LTS runner so browser installation remains reproducible.
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4

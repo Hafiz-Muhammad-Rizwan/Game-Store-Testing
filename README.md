@@ -166,7 +166,7 @@ Check the first exception, route mock, and page snapshot in `error-context.md`. 
 
 ## 9. GitHub Actions and GitHub Pages
 
-`.github/workflows/tests.yml` runs for pull requests and pushes to `main`/`master`. `scripts/affected-tests.js` maps changed paths to store, account, admin, smoke, or all suites. For example, a CSS-only change should select smoke checks; a shared component, API, test-data adapter, database, or test configuration change should select the full suite. Update the mapping when adding a new independent page area. CI installs Chromium headlessly and uploads test artifacts even if a test fails.
+`.github/workflows/tests.yml` runs for pull requests and pushes to `main`/`master`. Its Playwright job pins `ubuntu-24.04`; `ubuntu-latest` now resolves to Ubuntu 26.04, which is not supported by this installed Playwright build. `scripts/affected-tests.js` maps changed paths to store, account, admin, smoke, or all suites. For example, a CSS-only change should select smoke checks; a shared component, API, test-data adapter, database, or test configuration change should select the full suite. Update the mapping when adding a new independent page area. CI installs Chromium headlessly and uploads test artifacts even if a test fails.
 
 After successful tests on a push to `main` or `master`, the workflow builds the Next.js static export and deploys `out/` to GitHub Pages. In repository settings, choose **Settings → Pages → Build and deployment → GitHub Actions**. The Pages build uses the repository name as its base path and applies `scripts/fix-pages-assets.js` so scripts load correctly from a project URL.
 
