@@ -1,0 +1,102 @@
+name: Web UI tests
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ui-tests-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ui-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Select affected suites
+        id: scope
+        shell: bash
+        run: |
+          if [[ "${{ github.event_name }}" == "pull_request" ]]; then
+            files=$(git diff --name-only "${{ github.event.pull_request.base.sha }}...${{ github.sha }}")
+          elif [[ "${{ github.event.before }}" != "0000000000000000000000000000000000000000" ]]; then
+            files=$(git diff --name-only "${{ github.event.before }}" "${{ github.sha }}")
+          else
+            files=$(git ls-files)
+          fi
+          suites=$(printf '%s\n' "$files" | node scripts/affected-tests.js)
+          echo "suites=$suites" >> "$GITHUB_OUTPUT"
+          echo "Affected suites: $suites"
+      - name: Run affected tests
+        if: steps.scope.outputs.suites != 'all' && steps.scope.outputs.suites != ''
+        run: |
+          IFS=',' read -ra suites <<< "${{ steps.scope.outputs.suites }}"
+          for suite in "${suites[@]}"; do
+            case "$suite" in
+              store) npx playwright test tests/store.spec.js --project=chromium && npx bddgen --config playwright-bdd.config.js && npx playwright test --config playwright-bdd.config.js --project=chromium ;;
+              account) npx playwright test tests/account.spec.js --project=chromium ;;
+              admin) npx playwright test tests/admin.spec.js --project=chromium ;;
+              smoke) npx playwright test --project=chromium --grep @smoke ;;
+            esac
+          done
+      - name: Run full suite
+        if: steps.scope.outputs.suites == 'all'
+        run: npx playwright test --project=chromium && npx bddgen --config playwright-bdd.config.js && npx playwright test --config playwright-bdd.config.js --project=chromium
+      - name: Upload Playwright and Allure results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-test-results
+          path: |
+            playwright-report/
+            test-results/
+            allure-results/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  deploy-pages:
+    if: github.event_name == 'push' && (github.ref_name == 'main' || github.ref_name == 'master')
+    needs: ui-tests
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - uses: actions/configure-pages@v5
+      - name: Build static Next.js site for GitHub Pages
+        run: npm run build:pages
+        env:
+          GITHUB_PAGES: 'true'
+          NEXT_PUBLIC_BASE_PATH: /${{ github.event.repository.name }}
+          NEXT_PUBLIC_API_URL: ${{ vars.GAMESTORE_API_URL }}
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: out
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

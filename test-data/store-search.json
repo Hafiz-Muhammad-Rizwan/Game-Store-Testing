@@ -1,0 +1,6 @@
+{
+  "searchCases": [
+    { "searchTerm": "Shadow", "expectedGame": "Shadow Blade" },
+    { "searchTerm": "Pixel", "expectedGame": "Pixel Racer" }
+  ]
+}

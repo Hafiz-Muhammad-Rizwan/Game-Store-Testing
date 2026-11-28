@@ -1,0 +1,17 @@
+node_modules/
+.next/
+.next-playwright/
+out/
+.features-gen/
+playwright-report/
+test-results/
+allure-results/
+allure-report/
+.env
+.env.*
+!.env.example
+auth.json
+coverage/
+dist/
+*.log
+.DS_Store
