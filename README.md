@@ -17,7 +17,7 @@ The browser tests use API mocks for account, admin, and checkout flows so those 
 | `app/globals.css` | Shared visual styles. |
 | `public/` | Store images, icons, and other static browser assets. |
 | `server.js` | Express API server and MySQL-backed application endpoints. |
-| `database/Testing.sql` | SQL script that creates the `Testing` database, schema, and sample rows. |
+| `database/Testing.sql` | SQL script that creates application tables and sample rows in the database selected in your MySQL client. |
 | `tests/` | Playwright browser tests and BDD features/steps. |
 | `tests/pages/` | Page Objects: reusable selectors and actions for each UI area. |
 | `tests/models/` | Plain test-data objects such as accounts and games; these are not UI pages or database models. |
@@ -70,19 +70,23 @@ Next.js listens on port `3000`; Express listens on port `4000`. To start just on
 
 ### MySQL setup
 
-Set the local database values in `.env` (`DB_HOST=127.0.0.1`, `DB_PORT=3306`, `DB_USER=root`, `DB_PASSWORD` to your local password, `DB_NAME=Testing`). Then run the project schema in MySQL Workbench or the MySQL command line:
+Set the local database values in `.env` (`DB_HOST=127.0.0.1`, `DB_PORT=3306`, `DB_USER=root`, your local `DB_PASSWORD`, `DB_NAME=Testing`). The SQL file creates tables in whichever database/schema you select when running it. Create the local schema and apply the tables:
 
 ```powershell
-mysql -h 127.0.0.1 -u root -p < database/Testing.sql
+mysql -h 127.0.0.1 -u root -p -e "CREATE DATABASE IF NOT EXISTS Testing"
+Get-Content database/Testing.sql | mysql -h 127.0.0.1 -u root -p Testing
 ```
 
-Enter the password at the prompt. The script creates the database and example tables/data. It does not create your MySQL server or user; MySQL must be installed and running first. Verify the API connection by starting `npm run api` and checking its startup output. The browser tests do not require MySQL because their API routes are mocked.
+Enter the password at each prompt. The script creates the example tables and data inside the selected schema; it does not create your MySQL server or user. For the hosted account, use `DB_HOST=sql12.freesqldatabase.com`, port `3306`, and the provider-issued `DB_NAME` and `DB_USER` (`sql12841680` for both). Select that provider database in phpMyAdmin before running `database/Testing.sql`. MySQL calls a schema and a database the same thing: `Testing` can be your local schema or a Workbench connection label, but the provider-issued database is `sql12841680`. Do not set `DB_NAME=Testing` on that host unless the provider actually created a database with that name. Verify the API connection by starting `npm run api`; the API process needs a running/reachable MySQL server.
+
+The hosted credentials are stored only in the ignored local `.env` for local runs. In GitHub, create repository Actions secrets named `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, `DB_SSL`, `TEST_DATA_SOURCE`, `TEST_DATA_JSON`, `TEST_DATA_EXCEL`, `TEST_DATA_SHEET`, `TEST_DATA_QUERY`, `TEST_DATA_REDIS_KEY`, and `REDIS_URL` as needed. The workflow passes these secrets to the test process; it does not write them into a committed `.env`. Set `TEST_DATA_SOURCE` to `json` for the bundled JSON cases, or to `mysql` only after the `TestSearchCases` table exists in the configured provider database. Secret values are optional for providers that are not in use; an unset source defaults to JSON.
 
 ## 4. Running tests and seeing browsers
 
 ```powershell
 npm run test:e2e                 # Playwright UI suite in configured browser projects
 npm run test:bdd                 # Generate and run the Gherkin scenarios
+npm run test:bdd:headed           # Show the Gherkin Chromium run locally
 npm test                         # Both suites
 npm run test:smoke               # Scenarios tagged @smoke
 npm run test:report:generate     # Create the Allure HTML report
@@ -94,6 +98,8 @@ Browser projects are Chromium, Firefox, WebKit, and a mobile Chrome viewport. Pl
 ```powershell
 npm run test:e2e:headed
 ```
+
+GitHub-hosted Actions runs browsers headlessly. It uploads the Allure HTML report, raw Allure results, failure traces, and screenshots in the `ui-test-results` artifact. The artifact is downloadable from the Actions run summary for 14 days; CI does not save report files into the source repository.
 
 To watch the full set of projects (multiple visible windows; slower and more resource intensive):
 
@@ -137,7 +143,7 @@ Run `npm run test:bdd`; `playwright-bdd` generates executable tests under `.feat
 
 ## 7. Switching test-data sources
 
-`src/test-data/index.js` reads `TEST_DATA_SOURCE` from `.env` and selects the matching adapter. JSON is the default. The search test calls `loadTestData()` and then uses each returned row; it does not need changes when the provider changes, as long as the row fields remain `searchTerm` and `expectedGame`.
+`src/test-data/index.js` reads `TEST_DATA_SOURCE` from the process environment (GitHub Actions secrets in CI, `.env` locally) and selects the matching adapter. JSON is the default. This setting selects only the data-driven search test’s input rows; it does not switch every part of the application to JSON. The search test calls `loadTestData()` and then uses each returned row; it does not need changes when the provider changes, as long as the row fields remain `searchTerm` and `expectedGame`.
 
 | Setting | Adapter | Required configuration |
 | --- | --- | --- |
@@ -146,25 +152,88 @@ Run `npm run test:bdd`; `playwright-bdd` generates executable tests under `.feat
 | `TEST_DATA_SOURCE=mysql` | Runs a read-only query in MySQL | `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, optionally `TEST_DATA_QUERY` |
 | `TEST_DATA_SOURCE=redis` | Reads JSON from a Redis key | `REDIS_URL`, `TEST_DATA_REDIS_KEY` |
 
-To change source, edit the `TEST_DATA_SOURCE` line in `.env`, set that source’s connection/path variables, then run the data-source test. For MySQL, run `database/Testing.sql` first. The adapter only accepts `SELECT` queries. Each provider must return an array of records with the same `searchTerm` and `expectedGame` properties. ExcelJS reads an `.xlsx` workbook; Redis values should contain a JSON array.
+To change source locally, edit `TEST_DATA_SOURCE` in `.env`; in CI, change the `TEST_DATA_SOURCE` repository secret. Set that source’s connection/path settings, then run the data-source test. For MySQL, select the configured database and run `database/Testing.sql` first. The adapter only accepts `SELECT` queries. Each provider must return an array of records with the same `searchTerm` and `expectedGame` properties. ExcelJS reads an `.xlsx` workbook; Redis values should contain a JSON array.
 
-## 8. Reports and failure debugging
+The other UI tests are not all driven by this adapter. Account, admin, and checkout tests intercept API requests and return controlled test responses, so they do not create real users or require the database. The storefront itself starts with seeded game data and tries to fetch live products from the Express API. When UI tests run without `server.js`, that API is intentionally not started; the Next.js test configuration disables its API proxy, and the storefront keeps using its seed data. Therefore a refused `127.0.0.1:4000` proxy connection is not a MySQL error and does not mean JSON tests need a database.
 
-Playwright saves traces, screenshots, and video for failures under `test-results/`. The configured Allure reporter writes raw results to `allure-results/`. Generate the visual report with:
+### Switching providers with examples
+
+Only the search-data test calls `loadTestData()` and changes provider when `TEST_DATA_SOURCE` changes. Use the same record shape in every provider:
+
+```json
+[{"searchTerm":"Shadow","expectedGame":"Shadow Blade"}]
+```
+
+- **JSON:** set `TEST_DATA_SOURCE=json`; the default file is `test-data/store-search.json`.
+- **Excel:** set `TEST_DATA_SOURCE=excel`, point `TEST_DATA_EXCEL` at an `.xlsx` workbook, and set `TEST_DATA_SHEET`. The first worksheet row must contain `searchTerm` and `expectedGame` headers.
+- **MySQL:** set `TEST_DATA_SOURCE=mysql`, connect to the provider database with the `DB_*` settings, and run `database/Testing.sql` there first. The default `TEST_DATA_QUERY` selects from `TestSearchCases`. The adapter only permits a `SELECT` query.
+- **Redis:** set `TEST_DATA_SOURCE=redis`, `REDIS_URL`, and `TEST_DATA_REDIS_KEY`. Store a JSON array at that Redis key; for example, with `redis-cli`, run `SET gamestore:test:search-cases '[{"searchTerm":"Shadow","expectedGame":"Shadow Blade"}]'`.
+
+The BDD Scenario Outline reads its rows from the `Examples` table in the `.feature` file. Changing `TEST_DATA_SOURCE` does not change that Gherkin table, nor does it switch login/signup UI mocks or make every page query the selected source.
+
+### End-to-end run flow
+
+1. `npm install` installs the Next.js app, Playwright, BDD integration, Allure reporter, and data-source drivers.
+2. Locally, `dotenv` reads `.env`; in GitHub Actions, the workflow injects repository secrets and defaults `TEST_DATA_SOURCE` to `json`.
+3. `npm test` runs the Playwright UI specs, then generates BDD tests from the Gherkin feature and runs those. Each Playwright config starts a test-mode Next.js server on port 3000. Account/admin/checkout tests use API mocks; the search-data spec reads its examples using `loadTestData()` from the selected source.
+4. The Playwright Allure reporter writes raw results to `allure-results/`; failed tests can also write screenshots and traces to `test-results/`.
+5. Locally, `npm run test:report:generate` creates `allure-report/`. In Actions, an always-run workflow step generates the HTML report when results exist and uploads reports and diagnostics as the `ui-test-results` artifact for 14 days.
+6. A push to `main`/`master` triggers Pages deployment after the UI test job succeeds. Pull requests and pushes to those branches run the test workflow; the changed-file mapper chooses relevant suites where possible.
+
+To use a remote data provider in GitHub, make sure it is reachable from the hosted runner and add its connection values as repository Actions secrets. Redis behavior is implemented, but it has not been verified against a live Redis service in this workspace; configure a reachable `REDIS_URL` and store a JSON array at the selected key before choosing it.
+
+## 8. Environment variables
+
+`.env.example` is the safe local template; `.env` is the ignored file used for local values. In GitHub Actions, the workflow maps repository secrets into the test process. Keep passwords and tokens out of `.env.example` and committed files.
+
+| Variable | Purpose |
+| --- | --- |
+| `DB_HOST` | MySQL host. Use `127.0.0.1` locally or the provider hostname remotely. |
+| `DB_PORT` | MySQL TCP port, normally `3306`. |
+| `DB_USER` | MySQL username. |
+| `DB_PASSWORD` | MySQL password; keep it in local `.env` or GitHub secret `DB_PASSWORD`. |
+| `DB_NAME` | Database/schema selected for MySQL. Use `Testing` locally or the provider-assigned `sql12841680` remotely. |
+| `DB_SSL` | Set `true` only when the MySQL host requires TLS; otherwise `false`. |
+| `PORT` | Express API listening port; defaults to `4000`. |
+| `JWT_SECRET` | Secret used to sign and verify login tokens. |
+| `Mail_User`, `Mail_Password` | SMTP account credentials used by the API for email/OTP delivery. Store as GitHub secrets `MAIL_USER` and `MAIL_PASSWORD`. |
+| `MAIL_SERVICE` | Nodemailer service name; defaults to `gmail`. |
+| `REDIS_URL` | Redis connection URL, used by the Redis test-data adapter. |
+| `TEST_DATA_SOURCE` | Chooses `json`, `excel`, `mysql`, or `redis` for the search-data test. Defaults to `json`. |
+| `TEST_DATA_JSON` | JSON test-data file path. |
+| `TEST_DATA_EXCEL` | Excel `.xlsx` workbook path. |
+| `TEST_DATA_SHEET` | Worksheet name, default `SearchCases`. |
+| `TEST_DATA_QUERY` | Read-only MySQL query returning `searchTerm` and `expectedGame`. |
+| `TEST_DATA_REDIS_KEY` | Redis key containing the JSON array of search cases. |
+| `BASE_URL` | Base address for Playwright; defaults to the local Next.js server at `http://127.0.0.1:3000`. |
+| `API_PROXY_TARGET` | Express API address used by the local Next.js rewrite; defaults to `http://127.0.0.1:4000`. The rewrite is disabled in Playwright-only mode. |
+| `NEXT_PUBLIC_API_URL` | Public API URL embedded in browser code. This is not secret; never put a password or token in a `NEXT_PUBLIC_*` value. |
+| `NEXT_PUBLIC_BASE_PATH` | Public path prefix for a GitHub Pages project site. |
+| `FRONTEND_ORIGIN` | Comma-separated origin allowlist for Express CORS. |
+| `GITHUB_PAGES` | Build flag set by the Pages workflow to create the static export. |
+| `PLAYWRIGHT_TEST` | Internal flag used by Playwright to isolate the Next.js cache and skip the unused API proxy. |
+| `PLAYWRIGHT_WORKERS` | Optional number of local Playwright workers; default is one. |
+| `HEADED` | Set to `true` to request visible browser mode locally. The headed npm scripts also set the Playwright CLI flag. |
+
+For CI, the workflow reads `DB_*`, `TEST_DATA_*`, and `REDIS_URL` from same-named GitHub repository secrets. `TEST_DATA_SOURCE` is a setting rather than a credential, but it is mapped from a repository secret so CI provider selection can be changed without editing code. If that secret is unset, the workflow defaults to JSON.
+
+## 9. Reports and failure debugging
+
+Playwright saves traces and screenshots for failures under `test-results/`. The configured Allure reporter writes raw results to `allure-results/`. Generate the visual report locally with:
 
 ```powershell
 npm run test:report:generate
 ```
 
-The generated report is under `allure-report/` and is ignored by Git. For a Playwright trace from a failing test:
+The generated report is under `allure-report/` and is ignored by Git. On GitHub Actions, the workflow generates the Allure HTML report and uploads it with Playwright results as the `ui-test-results` workflow artifact. The report is downloadable from the run’s **Summary → Artifacts** for 14 days; it is not committed to the source repository. For a Playwright trace from a failing test:
 
 ```powershell
 npx playwright show-trace test-results/<failure-folder>/trace.zip
 ```
 
-Check the first exception, route mock, and page snapshot in `error-context.md`. A browser run may show more failures when many workers compete for a slow dev server; use the default two workers or set one worker to diagnose. A test report is evidence about the exact code/run that produced it, so rerun after fixing tests before presenting fresh results.
+Check the first exception, route mock, and page snapshot in `error-context.md`. A browser run may show more failures when many workers compete for a slow dev server; the default is one worker, and `PLAYWRIGHT_WORKERS` can be increased on faster machines. A test report is evidence about the exact code/run that produced it, so rerun after fixing tests before presenting fresh results.
 
-## 9. GitHub Actions and GitHub Pages
+## 10. GitHub Actions and GitHub Pages
 
 `.github/workflows/tests.yml` runs for pull requests and pushes to `main`/`master`. Its Playwright job pins `ubuntu-24.04`; `ubuntu-latest` now resolves to Ubuntu 26.04, which is not supported by this installed Playwright build. `scripts/affected-tests.js` maps changed paths to store, account, admin, smoke, or all suites. For example, a CSS-only change should select smoke checks; a shared component, API, test-data adapter, database, or test configuration change should select the full suite. Update the mapping when adding a new independent page area. CI installs Chromium headlessly and uploads test artifacts even if a test fails.
 
@@ -174,7 +243,7 @@ GitHub Pages serves static files; it cannot run Express or MySQL. The catalog ca
 
 Use feature branches and pull requests. Review the changed-file test scope and CI artifacts before merging. Keep issues focused on a reproducible bug, requested feature, or documentation change.
 
-## 10. Useful viva summary
+## 11. Useful viva summary
 
 - **Why Next.js?** It provides file-based routes, shared React components, and an export mode for static hosting.
 - **Why Playwright?** It drives real browser engines, supports auto-waiting assertions, traces, screenshots, and parallel projects.
