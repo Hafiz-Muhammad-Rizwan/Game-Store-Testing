@@ -178,7 +178,7 @@ The BDD Scenario Outline reads its rows from the `Examples` table in the `.featu
 3. `npm test` runs the Playwright UI specs, then generates BDD tests from the Gherkin feature and runs those. Each Playwright config starts a test-mode Next.js server on port 3000. Account/admin/checkout tests use API mocks; the search-data spec reads its examples using `loadTestData()` from the selected source.
 4. The Playwright Allure reporter writes raw results to `allure-results/`; failed tests can also write screenshots and traces to `test-results/`.
 5. Locally, `npm run test:report:generate` creates `allure-report/`. In Actions, an always-run workflow step generates the HTML report when results exist and uploads reports and diagnostics as the `ui-test-results` artifact for 14 days.
-6. A push to `main`/`master` triggers Pages deployment after the UI test job succeeds. Pull requests and pushes to those branches run the test workflow; the changed-file mapper chooses relevant suites where possible.
+6. A push to `main`/`master` triggers Pages deployment after the UI test job succeeds. Pull requests and pushes to those branches run the test workflow; the changed-file mapper chooses relevant suites where possible. Each Pages artifact name includes the workflow run ID and attempt number, so rerunning deployment cannot leave multiple artifacts with the default `github-pages` name and confuse the deploy action.
 
 To use a remote data provider in GitHub, make sure it is reachable from the hosted runner and add its connection values as repository Actions secrets. Redis behavior is implemented, but it has not been verified against a live Redis service in this workspace; configure a reachable `REDIS_URL` and store a JSON array at the selected key before choosing it.
 

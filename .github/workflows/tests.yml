@@ -125,7 +125,12 @@ jobs:
           NEXT_PUBLIC_API_URL: ${{ vars.GAMESTORE_API_URL }}
       - uses: actions/upload-pages-artifact@v3
         with:
+          # Distinguish artifacts across workflow reruns so deploy-pages never
+          # has to guess between multiple artifacts with the same default name.
+          name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
           path: out
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
