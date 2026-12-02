@@ -2,7 +2,6 @@ import json
 import pytest
 from playwright.sync_api import expect
 from pages.admin_page import AdminPage
-from models.game_model import shadow_blade
 
 
 def mock_json(page, pattern, payload, status=200, delete_payload=None):
@@ -15,7 +14,9 @@ def mock_json(page, pattern, payload, status=200, delete_payload=None):
 @pytest.mark.admin
 def test_admin_logout_clears_token(page):
     mock_json(page,'**/api/products**',[]); admin=AdminPage(page); admin.open(); page.evaluate("localStorage.setItem('token','test-token')")
-    admin.button('Log out').click(); expect(page).to_have_url(__import__('re').compile('/login$')); expect.poll(lambda: page.evaluate("localStorage.getItem('token')")).to_be(None)
+    admin.button('Log out').click()
+    expect(page).to_have_url(__import__('re').compile('/login$'))
+    page.wait_for_function("() => localStorage.getItem('token') === null")
 
 
 @pytest.mark.admin
