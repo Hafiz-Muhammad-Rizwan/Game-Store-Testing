@@ -10,18 +10,15 @@
     "build:pages": "npm run build && node scripts/fix-pages-assets.js",
     "start": "concurrently -k -n web,api \"next start\" \"node server.js\"",
     "api": "node server.js",
-    "test": "npm run test:e2e && npm run test:bdd",
-    "test:e2e": "playwright test",
-    "test:e2e:headed": "playwright test --project=chromium --headed --workers=1",
-    "test:bdd": "bddgen --config playwright-bdd.config.js && playwright test --config playwright-bdd.config.js",
-    "test:bdd:headed": "bddgen --config playwright-bdd.config.js && playwright test --config playwright-bdd.config.js --project=chromium --headed --workers=1",
-    "test:bdd:headed": "bddgen --config playwright-bdd.config.js && playwright test --config playwright-bdd.config.js --project=chromium --headed --workers=1",
-    "test:headed": "npm run test:e2e:headed && npm run test:bdd:headed",
+    "test": "python -m pytest",
+    "test:e2e": "python -m pytest python_tests/test_store.py python_tests/test_account.py python_tests/test_admin.py",
+    "test:headed": "python -m pytest --headed",
     "test:report:generate": "allure generate allure-results --clean -o allure-report",
     "test:report": "allure generate allure-results --clean -o allure-report && allure open allure-report",
-    "test:smoke": "playwright test --grep @smoke"
+    "test:smoke": "python -m pytest -m smoke"
   },
   "dependencies": {
+    "concurrently": "^9.2.1",
     "cors": "^2.8.5",
     "dotenv": "^16.5.0",
     "exceljs": "^4.4.0",
@@ -32,13 +29,9 @@
     "next": "^15.5.6",
     "nodemailer": "^7.0.2",
     "react": "^19.1.1",
-    "react-dom": "^19.1.1",
-    "concurrently": "^9.2.1"
+    "react-dom": "^19.1.1"
   },
   "devDependencies": {
-    "@playwright/test": "1.59.0",
-    "allure-playwright": "3.3.3",
-    "allure-commandline": "^2.34.1",
-    "playwright-bdd": "^8.4.2"
+    "allure-commandline": "^2.34.1"
   }
 }

@@ -4,7 +4,7 @@ This guide explains how to run the GameVault site and its UI automation, where e
 
 ## 1. What this project does
 
-GameVault is a game-store frontend built with Next.js. An Express API supports accounts, products, and purchases, and can use a local MySQL database. The automation layer uses Playwright for browser testing, `playwright-bdd` for Gherkin scenarios, Page Objects to organize browser actions, and Allure for reports.
+GameVault is a game-store frontend built with Next.js. An Express API supports accounts, products, and purchases, and can use a local MySQL database. The automation layer uses **Python Playwright** with pytest, `pytest-bdd` for Gherkin scenarios, Page Objects to organize browser actions, and Allure for reports. The web application and API remain JavaScript/Node.js; Python is used for browser automation.
 
 The browser tests use API mocks for account, admin, and checkout flows so those examples can be tested without creating real accounts or purchases. The search-data test demonstrates loading its examples from a selected source.
 
@@ -18,12 +18,16 @@ The browser tests use API mocks for account, admin, and checkout flows so those 
 | `public/` | Store images, icons, and other static browser assets. |
 | `server.js` | Express API server and MySQL-backed application endpoints. |
 | `database/Testing.sql` | SQL script that creates application tables and sample rows in the database selected in your MySQL client. |
-| `tests/` | Playwright browser tests and BDD features/steps. |
-| `tests/pages/` | Page Objects: reusable selectors and actions for each UI area. |
-| `tests/models/` | Plain test-data objects such as accounts and games; these are not UI pages or database models. |
-| `tests/features/` | Human-readable Gherkin scenarios and Scenario Outlines. |
-| `tests/steps/` | JavaScript implementations of Gherkin Given/When/Then steps. |
 | `src/test-data/` | Data-source adapters for JSON, Excel, MySQL, and Redis. |
+| `python_tests/` | Python pytest UI checks, BDD feature, and Python Page Objects. |
+| `python_tests/test_store.py` | Store search, filtering, cart, details, checkout, newsletter and data-provider UI checks. |
+| `python_tests/test_account.py` | Login, signup, email validation, OTP, and password recovery UI checks. |
+| `python_tests/test_admin.py` | Admin logout, product CRUD, user management, and purchase history UI checks. |
+| `python_tests/features/` | Gherkin Scenario Outline used by pytest-bdd. |
+| `python_tests/pages/` | Python Page Objects that encapsulate UI locators and actions. |
+| `python_tests/models/` | Python dataclasses for reusable account and game test records. |
+| `requirements-test.txt` | Python test framework and data-provider dependencies. |
+| `pytest.ini` | Test discovery, browser, base URL, Allure output, and markers. |
 | `test-data/` | Default JSON data used by search tests. |
 | `scripts/affected-tests.js` | Maps changed files to the smallest relevant test suites for CI. |
 | `scripts/fix-pages-assets.js` | Fixes static asset URLs for a GitHub Pages repository subpath after export. |
@@ -51,7 +55,8 @@ Install Node.js 20 or newer and MySQL if you want to exercise the local API/data
 
 ```powershell
 npm install
-npx playwright install
+python -m pip install -r requirements-test.txt
+python -m playwright install chromium
 ```
 
 The repository already has `.env` locally. If setting up a clean checkout, copy the template once and fill in local values:
@@ -84,19 +89,19 @@ The hosted credentials are stored only in the ignored local `.env` for local run
 ## 4. Running tests and seeing browsers
 
 ```powershell
-npm run test:e2e                 # Playwright UI suite in configured browser projects
-npm run test:bdd                 # Generate and run the Gherkin scenarios
-npm run test:bdd:headed           # Show the Gherkin Chromium run locally
-npm test                         # Both suites
-npm run test:smoke               # Scenarios tagged @smoke
+python -m pytest                 # Python Playwright UI and BDD suite
+python -m pytest -m smoke        # Fast smoke checks only
+python -m pytest --headed        # Show the browser locally
 npm run test:report:generate     # Create the Allure HTML report
 npm run test:report              # Generate and open the Allure report
 ```
 
-Browser projects are Chromium, Firefox, WebKit, and a mobile Chrome viewport. Playwright runs headless by default, so no browser window appears. Headless browsers are usual for CI because they need no desktop and are more reliable in automation. The test server uses a separate `.next-playwright/` cache to avoid clashes with a production build in `.next/`. UI expectations wait up to 15 seconds to accommodate slower engines and development startup. The default is one worker because this project’s Next.js dev server is CPU-limited; increase `PLAYWRIGHT_WORKERS` only when the machine has enough resources. To watch the Chromium tests in a visible window:
+`python_tests/conftest.py` starts the Next.js web server if it is not already available. The API is not required for mocked browser scenarios. For BDD, `pytest-bdd` loads `python_tests/features/store.feature` and its pytest step definitions during collection. The Python suite contains equivalents of all 23 former Playwright test definitions plus the BDD Scenario Outline.
+
+Pytest runs Chromium headless by default, so no browser window appears. Install additional engines with `python -m playwright install firefox webkit`, then select one with `--browser firefox` or `--browser webkit`. To watch a Chromium smoke run in a visible window:
 
 ```powershell
-npm run test:e2e:headed
+python -m pytest --headed -m smoke
 ```
 
 GitHub-hosted Actions runs browsers headlessly. It uploads the Allure HTML report, raw Allure results, failure traces, and screenshots in the `ui-test-results` artifact. The artifact is downloadable from the Actions run summary for 14 days; CI does not save report files into the source repository.
@@ -104,46 +109,46 @@ GitHub-hosted Actions runs browsers headlessly. It uploads the Allure HTML repor
 To watch the full set of projects (multiple visible windows; slower and more resource intensive):
 
 ```powershell
-npx playwright test --headed --workers=1
+python -m pytest --headed
 ```
 
-Close the visible browser only after the run completes. `PLAYWRIGHT_WORKERS` controls local parallelism; for example, set `$env:PLAYWRIGHT_WORKERS='2'` in PowerShell to run with two workers.
+The browser window closes when the run finishes.
 
-### Why a run may report 92 tests
+### Test count
 
-Playwright counts each test once per project. This repository currently has 23 Playwright test definitions across the store, account, and admin specs. Four configured projects produce `23 × 4 = 92` browser test cases. These are not 92 pages or 92 different flows. Gherkin tests are generated/run separately by `npm run test:bdd`. Run only one browser with:
+The Python port has 23 UI test definitions across store, account, and admin modules. The JSON data source has two input rows, so the parameterized data-source test produces two executions. The Gherkin Scenario Outline also expands to two examples. These are executions, not pages. The Python Playwright suite defaults to Chromium; add `--browser firefox` or `--browser webkit` after installing that browser to run another engine:
 
 ```powershell
-npx playwright test --project=chromium
+python -m pytest --browser chromium
 ```
 
 ## 5. Test design: Page Objects and Models
 
-The Page Object Model (POM) puts UI locators and common browser actions in classes under `tests/pages/`. A test describes the behavior; its page object knows how to interact with the page. Current page objects are `AccountPage`, `StorePage`, `CartPage`, and `AdminPage`.
+The Page Object Model (POM) puts UI locators and common browser actions in classes under `python_tests/pages/`. A test describes the behavior; its page object knows how to interact with the page. Current page objects are `AccountPage`, `StorePage`, and `AdminPage`.
 
-The `tests/models/` classes are test-data models, not another UI automation pattern. `AccountModel` and `GameModel` keep test values in one predictable shape. For example, `AccountModel.admin()` creates the account data used by the login test, while `AccountPage.fillLogin()` performs the UI interaction. Keeping those responsibilities separate avoids mixing data setup with selectors.
+The `python_tests/models/` classes are test-data models, not UI pages. `Account` and `Game` dataclasses keep values in a predictable shape. For example, `admin_account()` creates login data, while `AccountPage.fill_login()` performs browser interaction.
 
-Example:
+Python example:
 
 ```js
-const account = AccountModel.admin();
-const loginPage = new AccountPage(page);
-await loginPage.open();
-await loginPage.fillLogin(account.email, account.password);
-await loginPage.submitLogin();
+user = admin_account()
+login = AccountPage(page)
+login.open()
+login.fill_login(user.email, user.password)
+login.submit_login()
 ```
 
-When a selector changes, update the corresponding page object once. Keep assertions in the test when they describe the behavior being verified; page objects may expose locator helpers for repeated checks.
+When a selector changes, update the corresponding page object once. Keep assertions in the test when they describe the behavior being verified.
 
 ## 6. Gherkin and data-driven examples
 
-Feature files live in `tests/features/`. Gherkin uses `Given` for context, `When` for an action, and `Then` for the expected outcome. `tests/features/store.feature` includes a Scenario Outline. Its two rows run the same search behavior for two different term/game pairs. Step implementations live in `tests/steps/store.steps.js` and use `StorePage`.
+Feature files live in `python_tests/features/`. Gherkin uses `Given` for context, `When` for an action, and `Then` for the expected outcome. `python_tests/features/store.feature` includes a Scenario Outline. Its two rows run the same search behavior for two different term/game pairs. Step definitions are in `python_tests/features/test_store_bdd.py` and use `StorePage`.
 
-Run `npm run test:bdd`; `playwright-bdd` generates executable tests under `.features-gen/` (ignored by Git), then Playwright runs them. Edit the feature and steps, not generated files.
+Run `python -m pytest python_tests/features/test_store_bdd.py`; `pytest-bdd` discovers the feature scenarios directly. Edit the feature and its Python step definitions.
 
 ## 7. Switching test-data sources
 
-`src/test-data/index.js` reads `TEST_DATA_SOURCE` from the process environment (GitHub Actions secrets in CI, `.env` locally) and selects the matching adapter. JSON is the default. This setting selects only the data-driven search test’s input rows; it does not switch every part of the application to JSON. The search test calls `loadTestData()` and then uses each returned row; it does not need changes when the provider changes, as long as the row fields remain `searchTerm` and `expectedGame`.
+`python_tests/test_store.py` reads `TEST_DATA_SOURCE` from the process environment (GitHub Actions secrets in CI, `.env` locally) and selects the matching Python adapter. JSON is the default. This setting selects only the data-driven search test’s input rows; it does not switch every part of the application to JSON. The search test consumes each returned row with `searchTerm` and `expectedGame` fields.
 
 | Setting | Adapter | Required configuration |
 | --- | --- | --- |
@@ -175,7 +180,7 @@ The BDD Scenario Outline reads its rows from the `Examples` table in the `.featu
 
 1. `npm install` installs the Next.js app, Playwright, BDD integration, Allure reporter, and data-source drivers.
 2. Locally, `dotenv` reads `.env`; in GitHub Actions, the workflow injects repository secrets and defaults `TEST_DATA_SOURCE` to `json`.
-3. `npm test` runs the Playwright UI specs, then generates BDD tests from the Gherkin feature and runs those. Each Playwright config starts a test-mode Next.js server on port 3000. Account/admin/checkout tests use API mocks; the search-data spec reads its examples using `loadTestData()` from the selected source.
+3. `python -m pytest` runs the Python UI checks and BDD scenarios. The pytest fixture starts a test-mode Next.js server on port 3000. Account/admin/checkout tests use API mocks; the search-data spec reads examples using the Python adapter in `python_tests/test_store.py`.
 4. The Playwright Allure reporter writes raw results to `allure-results/`; failed tests can also write screenshots and traces to `test-results/`.
 5. Locally, `npm run test:report:generate` creates `allure-report/`. In Actions, an always-run workflow step generates the HTML report when results exist and uploads reports and diagnostics as the `ui-test-results` artifact for 14 days.
 6. A push to `main`/`master` triggers Pages deployment after the UI test job succeeds. Pull requests and pushes to those branches run the test workflow; the changed-file mapper chooses relevant suites where possible. Each Pages artifact name includes the workflow run ID and attempt number, so rerunning deployment cannot leave multiple artifacts with the default `github-pages` name and confuse the deploy action.
@@ -211,9 +216,9 @@ To use a remote data provider in GitHub, make sure it is reachable from the host
 | `NEXT_PUBLIC_BASE_PATH` | Public path prefix for a GitHub Pages project site. |
 | `FRONTEND_ORIGIN` | Comma-separated origin allowlist for Express CORS. |
 | `GITHUB_PAGES` | Build flag set by the Pages workflow to create the static export. |
-| `PLAYWRIGHT_TEST` | Internal flag used by Playwright to isolate the Next.js cache and skip the unused API proxy. |
-| `PLAYWRIGHT_WORKERS` | Optional number of local Playwright workers; default is one. |
-| `HEADED` | Set to `true` to request visible browser mode locally. The headed npm scripts also set the Playwright CLI flag. |
+| `PLAYWRIGHT_TEST` | Internal flag set by the pytest fixture to isolate the Next.js cache and skip the unused API proxy. |
+| `PLAYWRIGHT_WORKERS` | Legacy Node Playwright setting; not used by the Python runner. |
+| `HEADED` | Legacy Node runner setting; Python headed mode is requested with `pytest --headed`. |
 
 For CI, the workflow reads `DB_*`, `TEST_DATA_*`, and `REDIS_URL` from same-named GitHub repository secrets. `TEST_DATA_SOURCE` is a setting rather than a credential, but it is mapped from a repository secret so CI provider selection can be changed without editing code. If that secret is unset, the workflow defaults to JSON.
 
@@ -228,10 +233,10 @@ npm run test:report:generate
 The generated report is under `allure-report/` and is ignored by Git. On GitHub Actions, the workflow generates the Allure HTML report and uploads it with Playwright results as the `ui-test-results` workflow artifact. The report is downloadable from the run’s **Summary → Artifacts** for 14 days; it is not committed to the source repository. For a Playwright trace from a failing test:
 
 ```powershell
-npx playwright show-trace test-results/<failure-folder>/trace.zip
+python -m pytest --tracing retain-on-failure
 ```
 
-Check the first exception, route mock, and page snapshot in `error-context.md`. A browser run may show more failures when many workers compete for a slow dev server; the default is one worker, and `PLAYWRIGHT_WORKERS` can be increased on faster machines. A test report is evidence about the exact code/run that produced it, so rerun after fixing tests before presenting fresh results.
+Check the first exception, route mock, screenshot, and trace from `test-results/`. A test report is evidence about the exact code/run that produced it, so rerun after fixing tests before presenting fresh results.
 
 ## 10. GitHub Actions and GitHub Pages
 
@@ -252,6 +257,6 @@ Use feature branches and pull requests. Review the changed-file test scope and C
 - **Why BDD?** Gherkin makes example behavior readable to both technical and non-technical reviewers; Scenario Outlines reuse a flow with multiple data rows.
 - **How is data selected?** `TEST_DATA_SOURCE` chooses the adapter; the test consumes the adapter’s common record shape.
 - **Why CI suite selection?** A changed-file map avoids running unrelated domains for focused changes while shared code triggers broader coverage.
-- **Why do browsers not appear?** Playwright defaults to headless mode; `npm run test:e2e:headed` opens Chromium visibly.
-- **What does 92 mean?** It is 23 spec definitions multiplied by four browser projects, not 92 separate website pages.
+- **Why do browsers not appear?** Playwright defaults to headless mode; `python -m pytest --headed` opens Chromium visibly.
+- **Where are the Python tests?** `python_tests/test_store.py`, `test_account.py`, and `test_admin.py` contain the browser scenarios; `features/` contains the Gherkin examples.
 - **What can Pages host?** The static Next.js output. A live Express/MySQL API must be deployed separately.
